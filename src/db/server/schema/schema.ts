@@ -3,4 +3,4 @@
 export * from "./auth-schema";
 export * from "./profile-schema";
 export * from "./exercise-schema";
-// export * from "./workout";
+export * from "./workout-schema";

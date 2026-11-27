@@ -4,6 +4,7 @@ import { SignInInput, SignUpInput } from "../schema/auth.schema";
 import { localDb } from "@/db/client";
 import { profiles } from "@/db/client/schema/profile-schema";
 import { eq } from "drizzle-orm";
+import { syncTrigger } from "@/sync/sync-trigger";
 
 export const getAuthErrorMessage = (
   error: unknown,
@@ -73,6 +74,7 @@ export const authService = {
         getAuthErrorMessage(res.error, "Invalid email or password"),
       );
     }
+    syncTrigger.requestSync();
     return res.data;
   },
 
@@ -114,6 +116,7 @@ export const authService = {
         getAuthErrorMessage(res.error, `Failed to sign in with ${provider}`),
       );
     }
+    syncTrigger.requestSync();
     return res.data;
   },
 };

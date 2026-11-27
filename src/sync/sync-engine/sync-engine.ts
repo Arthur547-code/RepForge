@@ -1,16 +1,15 @@
 // src/sync/sync-engine.ts
 import { authClient } from "@/lib/auth/auth-client";
 import { syncQueueRepository } from "../queue/sync-queue.repository";
-import { SyncQueueRow } from "@/db/client/schema/sync-queue-schema";
-import { clientEnv } from "@/env/client";
-
-const BASE_URL = clientEnv.EXPO_PUBLIC_API_URL;
+import { syncDispatcher } from "./sync-dispatcher";
 
 export const syncEngine = {
-  // 'isSyncing' ek memory-lock (taala) hai taaki jab multiple events (app launch, net connect, new workout) ek saath sync() ko call karein, toh ek baar mein sirf EK hi worker run ho aur data duplicate ya corrupt na ho.
-
   // Concurrency lock: do worker ek sath run na ho sakein
   isSyncing: false,
+  // Why we are using it?: To manage the retry logic for failed sync operations
+  retryTimer: null as ReturnType<typeof setTimeout> | null,
+  // Why we are using it?: To keep track of the next retry time for failed sync operations
+  retryTimerDueAt: null as number | null,
 
   /**
    * Main Worker Function
@@ -42,7 +41,10 @@ export const syncEngine = {
         const batch = await syncQueueRepository.getNextPendingBatch(userId, 10);
 
         if (batch.length === 0) {
-          break; // Queue khali hai ya koi item abhi retry backoff me wait kar raha hai
+          // Agar queue khali hai ya koi item abhi retry backoff me wait kar raha hai, toh next retry schedule karein
+          const nextRetryAt = await syncQueueRepository.getNextPendingRetryAt(userId);
+          if (nextRetryAt) this.scheduleRetry(nextRetryAt);
+          break;
         }
 
         for (const item of batch) {
@@ -51,7 +53,7 @@ export const syncEngine = {
 
           try {
             // 4. API ko dispatch karein
-            await this.dispatchItem(item);
+            await syncDispatcher.dispatch(item);
 
             // 5. Success -> Delete from queue
             await syncQueueRepository.markCompleted(item.id);
@@ -63,7 +65,8 @@ export const syncEngine = {
 
             // 6. Failure -> Mark failed and calculate exponential backoff
             try {
-              await syncQueueRepository.markFailed(item, errorMessage);
+              const nextRetryAt = await syncQueueRepository.markFailed(item, errorMessage);
+              if (nextRetryAt) this.scheduleRetry(nextRetryAt);
             } catch (queueError) {
               console.warn("[SYNC_QUEUE_UPDATE_ERROR]", queueError);
             }
@@ -83,66 +86,35 @@ export const syncEngine = {
     return { processed, errors };
   },
 
-  /**
-   * Dispatcher: Entity aur Operation ke hisab se sahi API endpoint hit karta hai
-   */
-  async dispatchItem(item: SyncQueueRow): Promise<void> {
-    let payload: Record<string, unknown>;
-
-    try {
-      const parsed = JSON.parse(item.payload);
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        throw new Error("Sync payload must be an object");
-      }
-      payload = parsed as Record<string, unknown>;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Invalid JSON";
-      throw new Error(
-        `Invalid payload for ${item.entity}/${item.id}: ${message}`,
-      );
-    }
-
-    switch (item.entity) {
-      case "profile":
-        return await this.syncProfile(item.operation, item.entityId, payload);
-
-      case "workout":
-      case "workout_set":
-      case "exercise":
-        throw new Error(
-          `Sync handler for entity [${item.entity}] is not implemented`,
-        );
-
-      default:
-        throw new Error(`Unknown entity in sync queue: ${item.entity}`);
-    }
+  async retryFailed(): Promise<{ processed: number; errors: number }> {
+    const session = await authClient.getSession();
+    const userId = session?.data?.user?.id;
+    if (userId) await syncQueueRepository.resetFailedItems(userId);
+    return this.sync();
   },
 
-  /**
-   * Entity Handler: Profile Sync
-   */
-  async syncProfile(
-    operation: string,
-    entityId: string,
-    payload: Record<string, unknown>,
-  ): Promise<void> {
-    if (operation === "create" || operation === "update") {
-      const response = await authClient.$fetch(
-        `${BASE_URL}/api/profile/onboarding`,
-        {
-          method: "POST",
-          body: { ...payload, id: entityId },
-        },
-      );
+  // explain this function: Ye function next retry ke liye timer set karta hai. Agar already ek timer set hai aur wo next retry se pehle due hai, toh naya timer set nahi karega. Agar koi existing timer hai, toh usko clear karke naya timer set karega. Timer ke expire hone par sync function call hoga.
+  scheduleRetry(nextRetryAt: Date): void {
+    const retryAt = nextRetryAt.getTime();
 
-      if (response.error) {
-        throw new Error(
-          `Profile sync failed with status ${response.error.status}: ${response.error.message}`,
-        );
-      }
+    if (
+      this.retryTimer &&
+      this.retryTimerDueAt !== null &&
+      this.retryTimerDueAt <= retryAt
+    ) {
       return;
     }
 
-    throw new Error(`Unsupported operation [${operation}] for Profile.`);
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+
+    this.retryTimerDueAt = retryAt;
+
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.retryTimerDueAt = null;
+      this.sync().catch((error) => {
+        console.warn("[SYNC_RETRY_ERROR]", error);
+      });
+    }, Math.max(0, retryAt - Date.now()));
   },
 };

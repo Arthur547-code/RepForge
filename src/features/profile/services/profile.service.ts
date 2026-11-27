@@ -7,12 +7,21 @@ import { ProfileInput } from "../schema/profile.schema";
 import { authClient } from "@/lib/auth/auth-client";
 import { clientEnv } from "@/env/client";
 import { syncQueueRepository } from "@/sync/queue/sync-queue.repository";
-import { syncEngine } from "@/sync/sync-engine/sync-engine";
 import { ServerProfileResponse } from "../types/profile.type";
+import { syncTrigger } from "@/sync/sync-trigger";
 
 const BASE_URL = clientEnv.EXPO_PUBLIC_API_URL;
 
 export const profileService = {
+  async getStoredUserId(): Promise<string | null> {
+    const result = await localDb
+      .select({ userId: profiles.userId })
+      .from(profiles)
+      .limit(1);
+
+    return result[0]?.userId ?? null;
+  },
+
   async getByUserId(userId: string) {
     const result = await localDb
       .select()
@@ -85,9 +94,7 @@ export const profileService = {
       // 3. Fire-and-forget: Sync Engine ko kick karein
       // Agar internet hai toh turant chala jayega, nahi hai toh queue me safe rahega
       // ⚡ इसे ट्रांजैक्शन ब्लॉक से बाहर रखा गया है क्योंकि सिंक इंजन का काम डेटाबेस में लिखने के बाद का है
-      syncEngine.sync().catch((err) => {
-        console.warn("Background sync failed to start:", err);
-      });
+      syncTrigger.requestSync();
 
       console.log(`syncEngine.sync() started.`);
 

@@ -1,9 +1,11 @@
-import { Text, View } from "react-native";
+// src\app\(app)\(tabs)\workouts.tsx
+import { View } from "react-native";
+import WorkoutsScreen from "@/features/workout/components/screen/WorkoutScreen";
 
 export default function WorkoutsTab() {
   return (
-    <View className="flex-1 items-center justify-center bg-canvas">
-      <Text className="font-inter-semibold text-primary-text">Workouts</Text>
+    <View className="flex-1 bg-canvas">
+      <WorkoutsScreen />
     </View>
   );
 }

@@ -5,7 +5,7 @@ import { syncEngine } from "./sync-engine/sync-engine";
 export function initNetworkSyncListener() {
   return NetInfo.addEventListener((state) => {
     if (state.isConnected && state.isInternetReachable !== false) {
-      syncEngine.sync().catch((err) => {
+      syncEngine.retryFailed().catch((err) => {
         console.warn("Network reconnect sync error:", err);
       });
     }

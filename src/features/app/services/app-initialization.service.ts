@@ -2,7 +2,7 @@
 
 import { localDb } from "@/db/client";
 import { exercises } from "@/db/client/schema/exercise-schema";
-import { exerciseSyncService } from "@/features/exercises/services/exercise.service";
+import { exerciseService } from "@/features/exercises/services/exercise.service";
 
 export const appInitializationService = {
   async initialize() {
@@ -17,7 +17,7 @@ export const appInitializationService = {
 
     console.log("HasExercises ->" , hasExercises)
 
-    await exerciseSyncService.syncExercisesToLocal();
+    await exerciseService.syncExercisesToLocal();
 
     console.log("Sync Exercises Completed.")
 

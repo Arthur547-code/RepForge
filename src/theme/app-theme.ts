@@ -1,7 +1,7 @@
 import { vars } from "nativewind";
 
 const brand = {
-  lime: "#C4F55A",
+  lime: "#C6F432",
   limeForeground: "#0B100D",
   success: "#8EDB75",
   warning: "#F6B45C",

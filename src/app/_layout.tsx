@@ -97,7 +97,7 @@ export default function RootLayout() {
         // Initial launch network check & sync
         const netState = await NetInfo.fetch();
         if (netState.isConnected && netState.isInternetReachable !== false) {
-          await syncEngine.sync();
+          await syncEngine.retryFailed();
         }
 
         console.log("App initialization completed.");

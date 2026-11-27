@@ -29,6 +29,20 @@
       "when": 1793460178610,
       "tag": "0003_round_psylocke",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794069243709,
+      "tag": "0004_classy_thena",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794414281828,
+      "tag": "0005_gigantic_corsair",
+      "breakpoints": true
     }
   ]
 }

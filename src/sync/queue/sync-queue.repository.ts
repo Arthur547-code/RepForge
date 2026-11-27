@@ -126,7 +126,10 @@ async enqueue(params: EnqueueParams, tx?: any): Promise<SyncQueueRow> {
   /**
    * 5. Failure hone par backoff calculate karta hai aur retry schedule karta hai
    */
-  async markFailed(item: SyncQueueRow, errorMessage: string): Promise<void> {
+  async markFailed(
+    item: SyncQueueRow,
+    errorMessage: string,
+  ): Promise<Date | null> {
     const nextAttempts = item.attempts + 1;
     const now = Date.now();
 
@@ -137,6 +140,7 @@ async enqueue(params: EnqueueParams, tx?: any): Promise<SyncQueueRow> {
       ];
 
     const isTerminal = nextAttempts >= item.maxAttempts;
+    const nextRetryAt = new Date(now + delay);
 
     await localDb
       .update(syncQueue)
@@ -145,16 +149,35 @@ async enqueue(params: EnqueueParams, tx?: any): Promise<SyncQueueRow> {
         status: isTerminal ? "failed" : "pending",
         attempts: nextAttempts,
         lastError: errorMessage,
-        nextRetryAt: new Date(now + delay),
+        nextRetryAt,
         updatedAt: new Date(),
       })
       .where(
         and(eq(syncQueue.id, item.id), eq(syncQueue.status, "processing")),
       );
+
+    return isTerminal ? null : nextRetryAt;
+  },
+
+  // 6. Next retry ke liye due time fetch karta hai
+  async getNextPendingRetryAt(userId: string): Promise<Date | null> {
+    const [nextItem] = await localDb
+      .select({ nextRetryAt: syncQueue.nextRetryAt })
+      .from(syncQueue)
+      .where(
+        and(
+          eq(syncQueue.userId, userId),
+          eq(syncQueue.status, "pending"),
+        ),
+      )
+      .orderBy(asc(syncQueue.nextRetryAt))
+      .limit(1);
+
+    return nextItem?.nextRetryAt ?? null;
   },
 
   /**
-   * 6. User logout hone par queue clean karne ke liye helper
+   * 7. User logout hone par queue clean karne ke liye helper
    */
   /**
    * We don't need this method because if user logout before we sync there data syncQueue become empty and background sync will not work and we will also lost data.  
@@ -167,7 +190,7 @@ async enqueue(params: EnqueueParams, tx?: any): Promise<SyncQueueRow> {
   },
 
   /**
-   * 7. Saari failed mutations ko wapas 'pending' me shift karta hai
+   * 8. Saari failed mutations ko wapas 'pending' me shift karta hai
    * aur attempts count reset karta hai.
    */
   async resetFailedItems(userId: string): Promise<void> {
