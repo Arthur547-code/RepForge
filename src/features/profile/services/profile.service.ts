@@ -1,6 +1,6 @@
 // src\features\profile\service\profile.service.ts
 import * as Crypto from "expo-crypto";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { localDb } from "@/db/client";
 import { profiles } from "@/db/client/schema/profile-schema";
 import { ProfileInput } from "../schema/profile.schema";
@@ -17,6 +17,7 @@ export const profileService = {
     const result = await localDb
       .select({ userId: profiles.userId })
       .from(profiles)
+      .orderBy(desc(profiles.updatedAt))
       .limit(1);
 
     return result[0]?.userId ?? null;

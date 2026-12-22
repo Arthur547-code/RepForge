@@ -9,12 +9,18 @@ interface WorkoutCardProps {
   workout: WorkoutCardViewModel;
   onPress: (workoutId: string) => void;
   onOptionsPress?: (workoutId: string) => void;
+  // Active-Workout specific props
+  onStartPress?: (workoutId: string) => void;
+  isStarting?: boolean;
 }
 
 export function WorkoutCard({
   workout,
   onPress,
   onOptionsPress,
+  // Active-Workout specific props 
+  onStartPress,
+  isStarting = false,
 }: WorkoutCardProps) {
   const { colors } = useAppTheme();
 
@@ -65,17 +71,45 @@ export function WorkoutCard({
             {workout.exerciseCount} exercises · {workout.totalSets} sets
           </Text>
 
-          {/* Bottom Action Row: Duration Pill & Arrow */}
-          <View className="flex-row items-center justify-between mt-3.5 pt-1">
-            <View className="bg-elevated border border-border px-3.5 py-1.5 rounded-full">
-              <Text className="text-muted-text font-semibold text-[11px]">
-                {workout.estimatedMinutes} min
-              </Text>
+          {/* Active-Workout specific content */}
+          {/* Bottom Action Row: Duration & Next Session Pills + Start CTA */}
+          <View className="flex-row items-center justify-between mt-3.5 pt-1 gap-2">
+            <View className="flex-row items-center gap-2 flex-wrap flex-1">
+              <View className="bg-elevated border border-border px-3 py-1.5 rounded-full">
+                <Text className="text-muted-text font-semibold text-[11px]">
+                  {workout.estimatedMinutes} min
+                </Text>
+              </View>
+              {/* [ACTIVE WORKOUT] Next scheduled session date computed on completion */}
+              {workout.nextSessionLabel ? (
+                <View className="bg-elevated border border-border px-3 py-1.5 rounded-full">
+                  <Text className="text-lime font-semibold text-[11px]">
+                    {workout.nextSessionLabel}
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
-            <View className="w-8 h-8 rounded-full bg-elevated border border-border items-center justify-center">
-              <Ionicons name="arrow-forward" size={17} color={colors.lime} />
-            </View>
+            {/* [ACTIVE WORKOUT] Quick-start button (stopPropagation keeps card tap for Detail) */}
+            {onStartPress ? (
+              <Pressable
+                disabled={isStarting}
+                onPress={(event) => {
+                  event.stopPropagation();
+                  onStartPress(workout.id);
+                }}
+                className="flex-row items-center gap-1.5 rounded-full bg-lime px-4 py-2 active:opacity-85 disabled:opacity-50"
+              >
+                <Ionicons name="play" size={13} color={colors.limeForeground} />
+                <Text className="text-xs font-inter-bold text-lime-foreground">
+                  Start
+                </Text>
+              </Pressable>
+            ) : (
+              <View className="w-8 h-8 rounded-full bg-elevated border border-border items-center justify-center">
+                <Ionicons name="arrow-forward" size={17} color={colors.lime} />
+              </View>
+            )}
           </View>
         </View>
       </View>

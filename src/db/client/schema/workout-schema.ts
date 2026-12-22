@@ -8,6 +8,7 @@ import {
   real,
   sqliteTable,
   text,
+  uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { exercises } from "./exercise-schema";
 
@@ -22,6 +23,8 @@ export const workouts = sqliteTable(
     image: text("image"),
     imageLocalUri: text("image_local_uri"),
     imagePublicId: text("image_public_id"),
+    nextSessionDate: integer("next_session_date", { mode: "timestamp_ms" }),
+    recurrenceDays: integer("recurrence_days").notNull().default(7),
 
     // Core lifecycle timestamps
     createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
@@ -75,7 +78,133 @@ export const workoutExercises = sqliteTable(
   ],
 );
 
+// --- WORKOUT SESSIONS (Live & Historical Sessions) ---
+export const workoutSessions = sqliteTable(
+  "workout_sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    workoutId: text("workout_id").references(() => workouts.id, {
+      onDelete: "set null",
+    }),
+    workoutNameSnapshot: text("workout_name_snapshot").notNull(),
+    weightUnit: text("weight_unit", { enum: ["kg", "lb"] })
+      .notNull()
+      .default("kg"),
+    status: text("status", {
+      enum: ["in_progress", "completed"],
+    })
+      .notNull()
+      .default("in_progress"),
+    startedAt: integer("started_at", { mode: "timestamp_ms" }).notNull(),
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+    durationSeconds: integer("duration_seconds"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    index("idx_workout_sessions_user_status").on(table.userId, table.status),
+    index("idx_workout_sessions_workout_completed").on(
+      table.workoutId,
+      table.completedAt,
+    ),
+    uniqueIndex("uniq_workout_sessions_user_active")
+      .on(table.userId)
+      .where(sql`${table.status} = 'in_progress'`),
+  ],
+);
+
+// --- WORKOUT SESSION EXERCISES (Exercises in a Session) ---
+export const workoutSessionExercises = sqliteTable(
+  "workout_session_exercises",
+  {
+    id: text("id").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => workoutSessions.id, { onDelete: "cascade" }),
+    exerciseId: text("exercise_id")
+      .notNull()
+      .references(() => exercises.id, { onDelete: "restrict" }),
+    exerciseNameSnapshot: text("exercise_name_snapshot").notNull(),
+    position: integer("position").notNull(),
+    targetSets: integer("target_sets").notNull(),
+    targetRepsMin: integer("target_reps_min").notNull(),
+    targetRepsMax: integer("target_reps_max").notNull(),
+    targetWeight: real("target_weight"),
+    restSeconds: integer("rest_seconds").notNull().default(90),
+    notes: text("notes"),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    index("idx_session_exercises_order").on(table.sessionId, table.position),
+    index("idx_session_exercises_exercise").on(table.exerciseId),
+    check(
+      "workout_session_exercises_valid_values",
+      sql`
+        ${table.position} >= 0
+        AND ${table.targetSets} > 0
+        AND ${table.targetRepsMin} > 0
+        AND ${table.targetRepsMax} >= ${table.targetRepsMin}
+        AND ${table.restSeconds} >= 0
+        AND (${table.targetWeight} IS NULL OR ${table.targetWeight} >= 0)
+      `,
+    ),
+  ],
+);
+
+// --- WORKOUT SETS (Recorded Set Logs) ---
+export const workoutSets = sqliteTable(
+  "workout_sets",
+  {
+    id: text("id").primaryKey(),
+    sessionExerciseId: text("session_exercise_id")
+      .notNull()
+      .references(() => workoutSessionExercises.id, { onDelete: "cascade" }),
+    setNumber: integer("set_number").notNull(),
+    weight: real("weight"),
+    reps: integer("reps"),
+    isCompleted: integer("is_completed", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    completedAt: integer("completed_at", { mode: "timestamp_ms" }),
+    createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+    updatedAt: integer("updated_at", { mode: "timestamp_ms" }).notNull(),
+  },
+  (table) => [
+    uniqueIndex("uniq_workout_sets_exercise_set_number").on(
+      table.sessionExerciseId,
+      table.setNumber,
+    ),
+    check(
+      "workout_sets_valid_values",
+      sql`
+        ${table.setNumber} > 0
+        AND (${table.weight} IS NULL OR ${table.weight} >= 0)
+        AND (${table.reps} IS NULL OR ${table.reps} >= 0)
+      `,
+    ),
+  ],
+);
+
+// --- TypeScript Types for Local Workout Table ---
 export type LocalWorkout = typeof workouts.$inferSelect;
 export type NewLocalWorkout = typeof workouts.$inferInsert;
+
+// --- TypeScript Types for Local Workout Exercise Table ---
 export type LocalWorkoutExercise = typeof workoutExercises.$inferSelect;
 export type NewLocalWorkoutExercise = typeof workoutExercises.$inferInsert;
+
+// --- TypeScript Types for Local Workout Session Table ---
+export type LocalWorkoutSession = typeof workoutSessions.$inferSelect;
+export type NewLocalWorkoutSession = typeof workoutSessions.$inferInsert;
+
+// --- TypeScript Types for Local Workout Session Exercise Table ---
+export type LocalWorkoutSessionExercise =
+  typeof workoutSessionExercises.$inferSelect;
+export type NewLocalWorkoutSessionExercise =
+  typeof workoutSessionExercises.$inferInsert;
+
+// --- TypeScript Types for Local Workout Set Table ---
+export type LocalWorkoutSet = typeof workoutSets.$inferSelect;
+export type NewLocalWorkoutSet = typeof workoutSets.$inferInsert;

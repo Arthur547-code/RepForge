@@ -57,6 +57,7 @@ function WorkoutBuilderForm({
   const insets = useSafeAreaInsets();
   const { colors } = useAppTheme();
   const queryClient = useQueryClient();
+  const { data: authSession } = authClient.useSession();
   const isEditing = mode === "edit";
   const [name, setName] = useState(initialWorkout?.name ?? "");
   const [description, setDescription] = useState(
@@ -145,9 +146,10 @@ function WorkoutBuilderForm({
     setIsSaving(true);
 
     try {
-      const storedUserId = await profileService.getStoredUserId();
       const userId =
-        storedUserId ?? (await authClient.getSession()).data?.user?.id;
+        authSession?.user?.id ??
+        (await authClient.getSession()).data?.user?.id ??
+        (await profileService.getStoredUserId());
       if (!userId) {
         Alert.alert("Sign in required", "Please sign in before saving a workout.");
         return;

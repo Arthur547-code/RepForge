@@ -9,7 +9,7 @@ import {
   Alert,
   RefreshControl,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useWorkouts } from "@/features/workout/hooks/useWorkouts";
 import { WorkoutCard } from "@/features/workout/components/WorkoutCard";
@@ -17,6 +17,10 @@ import { useAppTheme } from "@/theme/hooks/useAppTheme";
 import { authClient } from "@/lib/auth/auth-client";
 import { workoutService } from "@/features/workout/services/workout.service";
 import { profileService } from "@/features/profile/services/profile.service";
+import {
+  useActiveSession,
+  useStartWorkout,
+} from "@/features/active-workout/hooks/useActiveWorkout";
 
 export default function WorkoutsScreen() {
   const router = useRouter();
@@ -37,6 +41,9 @@ export default function WorkoutsScreen() {
   const { data: workouts = [], isLoading, refetch, isRefetching } = useWorkouts(
     userId,
   );
+  // [ACTIVE WORKOUT] Hooks for in-progress session banner and starting a workout
+  const { data: activeSession } = useActiveSession(userId || undefined);
+  const startWorkout = useStartWorkout(userId);
 
   const handleCreateWorkout = () => {
     router.push("/workout-builder/create");
@@ -44,6 +51,24 @@ export default function WorkoutsScreen() {
 
   const handleSelectWorkout = (workoutId: string) => {
     router.push({ pathname: "/workouts/[id]", params: { id: workoutId } });
+  };
+
+  // [ACTIVE WORKOUT] Starts a live session from this workout template
+  const handleStartWorkout = async (workoutId: string) => {
+    if (!userId) {
+      Alert.alert("Sign in required", "Please sign in to start a workout.");
+      return;
+    }
+
+    try {
+      const started = await startWorkout.mutateAsync(workoutId);
+      router.push(`/active-workout/${started.id}` as Href);
+    } catch (error) {
+      Alert.alert(
+        "Cannot start workout",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    }
   };
 
   const handleWorkoutOptions = (workoutId: string, workoutName: string) => {
@@ -98,6 +123,33 @@ export default function WorkoutsScreen() {
         </Pressable>
       </View>
 
+      {/* [ACTIVE WORKOUT] Resume Banner: recovers any in-progress session */}
+      {activeSession ? (
+        <Pressable
+          onPress={() =>
+            router.push(`/active-workout/${activeSession.id}` as Href)
+          }
+          className="mb-4 flex-row items-center justify-between rounded-2xl border border-lime/60 bg-surface px-4 py-3.5 active:opacity-85"
+        >
+          <View className="flex-1 pr-3">
+            <Text className="text-[10px] font-inter-bold uppercase tracking-wider text-lime">
+              Workout in progress
+            </Text>
+            <Text
+              className="mt-0.5 text-sm font-inter-bold text-primary-text"
+              numberOfLines={1}
+            >
+              {activeSession.workoutNameSnapshot}
+            </Text>
+          </View>
+          <View className="rounded-full bg-lime px-4 py-2">
+            <Text className="text-xs font-inter-bold text-lime-foreground">
+              Resume
+            </Text>
+          </View>
+        </Pressable>
+      ) : null}
+
       {/* Main Workouts List */}
       {isStoredUserIdLoading || (isSessionPending && !storedUserId) || isLoading ? (
         <View className="flex-1 items-center justify-center">
@@ -120,6 +172,8 @@ export default function WorkoutsScreen() {
             <WorkoutCard
               workout={item}
               onPress={handleSelectWorkout}
+              onStartPress={handleStartWorkout}
+              isStarting={startWorkout.isPending}
               onOptionsPress={(id) => handleWorkoutOptions(id, item.name)}
             />
           )}

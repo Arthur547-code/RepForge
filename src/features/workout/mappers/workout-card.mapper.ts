@@ -1,4 +1,5 @@
 // src/features/workout/mappers/workout-card.mapper.ts
+import { format } from "date-fns";
 import type { WorkoutWithExercises } from "@/features/workout/repositories/workout.repository";
 
 export interface WorkoutCardViewModel {
@@ -11,6 +12,9 @@ export interface WorkoutCardViewModel {
   totalSets: number;
   musclesLabel: string;
   estimatedMinutes: number;
+  // [ACTIVE WORKOUT] Next scheduled session date fields
+  nextSessionDate: Date | null;
+  nextSessionLabel: string | null;
 }
 
 export function toWorkoutCardViewModel(
@@ -57,5 +61,10 @@ export function toWorkoutCardViewModel(
       MINIMUM_WORKOUT_MINUTES,
       Math.round(totalSeconds / 60),
     ),
+    // [ACTIVE WORKOUT] Next scheduled session date computed on completion
+    nextSessionDate: workout.nextSessionDate ?? null,
+    nextSessionLabel: workout.nextSessionDate
+      ? `Next: ${format(workout.nextSessionDate, "dd MMM")}`
+      : null,
   };
 }

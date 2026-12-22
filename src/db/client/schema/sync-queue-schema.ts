@@ -1,14 +1,17 @@
 // src/db/client/schema/sync-queue-schema.ts
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-export const syncQueue = sqliteTable("sync_queue", {
+export const syncQueue = sqliteTable(
+  "sync_queue",
+  {
   // 1. Identification & Idempotency
   id: text("id").primaryKey(), // Mutation/Sync operation UUID (Idempotency key)
   userId: text("user_id").notNull(),
 
   // 2. Target Entity & Mutation Type
   entity: text("entity", {
-    enum: ["profile", "workout", "workout_set", "exercise"],
+    enum: ["profile", "workout", "workout_session", "workout_set", "exercise"],
   }).notNull(),
   operation: text("operation", {
     enum: ["create", "update", "delete"],
@@ -38,7 +41,13 @@ export const syncQueue = sqliteTable("sync_queue", {
   updatedAt: integer("updated_at", {
     mode: "timestamp_ms",
   }).notNull(),
-});
+  },
+  (table) => [
+    uniqueIndex("uniq_sync_queue_pending_entity")
+      .on(table.userId, table.entity, table.entityId)
+      .where(sql`${table.status} = 'pending'`),
+  ],
+);
 
 export type SyncQueueRow = typeof syncQueue.$inferSelect;
 export type NewSyncQueueRow = typeof syncQueue.$inferInsert;

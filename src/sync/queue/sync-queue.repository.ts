@@ -1,15 +1,15 @@
 // src/sync/queue/sync-queue.repository.ts
-import { and, asc, eq, lte } from "drizzle-orm";
+import { and, asc, eq, lte, sql } from "drizzle-orm";
 import * as Crypto from "expo-crypto";
 import { localDb } from "@/db/client";
 import { syncQueue, SyncQueueRow } from "@/db/client/schema/sync-queue-schema";
 
 export interface EnqueueParams {
   userId: string;
-  entity: "profile" | "workout" | "workout_set" | "exercise";
+  entity: "profile" | "workout" | "workout_session" | "workout_set" | "exercise";
   operation: "create" | "update" | "delete";
   entityId: string;
-  payload: Record<string, unknown>;
+  payload: unknown;
 }
 
 const MAX_ATTEMPTS = 5;
@@ -43,6 +43,18 @@ async enqueue(params: EnqueueParams, tx?: any): Promise<SyncQueueRow> {
         createdAt: now,
         nextRetryAt: now, // Turant eligible for processing
         updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [syncQueue.userId, syncQueue.entity, syncQueue.entityId],
+        targetWhere: sql`${syncQueue.status} = 'pending'`,
+        set: {
+          operation: params.operation,
+          payload: JSON.stringify(params.payload),
+          attempts: 0,
+          lastError: null,
+          nextRetryAt: now,
+          updatedAt: now,
+        },
       })
       .returning();
 

@@ -43,6 +43,13 @@
       "when": 1794414281828,
       "tag": "0005_gigantic_corsair",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795972834293,
+      "tag": "0006_groovy_sabra",
+      "breakpoints": true
     }
   ]
 }

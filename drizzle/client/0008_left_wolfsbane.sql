@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX `uniq_sync_queue_pending_entity` ON `sync_queue` (`user_id`,`entity`,`entity_id`) WHERE "sync_queue"."status" = 'pending';

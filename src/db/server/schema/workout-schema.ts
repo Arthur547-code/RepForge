@@ -1,17 +1,21 @@
 // src\db\server\schema\workout-schema.ts
 import {
   pgTable,
+  pgEnum,
   text,
   timestamp,
   integer,
   real,
+  boolean,
   uuid,
   index,
+  uniqueIndex,
   check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import { user } from "./auth-schema";
 import { exercises } from "./exercise-schema";
+import { weightUnitEnum } from "./profile-schema";
 
 // --- WORKOUTS (Template Plans) ---
 export const workouts = pgTable(
@@ -25,7 +29,9 @@ export const workouts = pgTable(
     description: text("description"),
     image: text("image"),
     imagePublicId: text("image_public_id"),
-    
+    nextSessionDate: timestamp("next_session_date", { withTimezone: true }),
+    recurrenceDays: integer("recurrence_days").notNull().default(7),
+
     // Core Lifecycle Timestamps
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -35,7 +41,6 @@ export const workouts = pgTable(
       .defaultNow()
       .$onUpdate(() => new Date()),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
-    
   },
   (table) => [
     index("idx_workouts_user_deleted").on(table.userId, table.deletedAt),
@@ -53,17 +58,17 @@ export const workoutExercises = pgTable(
     exerciseId: uuid("exercise_id")
       .notNull()
       .references(() => exercises.id, { onDelete: "restrict" }),
-    
+
     // Integer ordering is sufficient for V1; reorder operations renumber rows locally.
     position: integer("position").notNull(),
-    
+
     targetSets: integer("target_sets").notNull(),
     targetRepsMin: integer("target_reps_min").notNull(),
     targetRepsMax: integer("target_reps_max").notNull(),
     restSeconds: integer("rest_seconds").notNull().default(90),
     targetWeight: real("target_weight"),
     notes: text("notes"),
-    
+
     // Core Lifecycle Timestamps
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -90,3 +95,144 @@ export const workoutExercises = pgTable(
     ),
   ],
 );
+
+export const workoutSessionStatusEnum = pgEnum("workout_session_status", [
+  "in_progress",
+  "completed",
+]);
+
+// --- WORKOUT SESSIONS (Live & Historical Sessions) ---
+export const workoutSessions = pgTable(
+  "workout_sessions",
+  {
+    id: uuid("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    workoutId: uuid("workout_id").references(() => workouts.id, {
+      onDelete: "set null",
+    }),
+    workoutNameSnapshot: text("workout_name_snapshot").notNull(),
+    weightUnit: weightUnitEnum("weight_unit").notNull().default("kg"),
+    status: workoutSessionStatusEnum("status").notNull().default("in_progress"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    durationSeconds: integer("duration_seconds"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("idx_workout_sessions_user_status").on(table.userId, table.status),
+    index("idx_workout_sessions_workout_completed").on(
+      table.workoutId,
+      table.completedAt,
+    ),
+    uniqueIndex("uniq_workout_sessions_user_active")
+      .on(table.userId)
+      .where(sql`${table.status} = 'in_progress'`),
+  ],
+);
+
+// --- WORKOUT SESSION EXERCISES (Exercises in a Session) ---
+export const workoutSessionExercises = pgTable(
+  "workout_session_exercises",
+  {
+    id: uuid("id").primaryKey(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => workoutSessions.id, { onDelete: "cascade" }),
+    exerciseId: uuid("exercise_id")
+      .notNull()
+      .references(() => exercises.id, { onDelete: "restrict" }),
+    exerciseNameSnapshot: text("exercise_name_snapshot").notNull(),
+    position: integer("position").notNull(),
+    targetSets: integer("target_sets").notNull(),
+    targetRepsMin: integer("target_reps_min").notNull(),
+    targetRepsMax: integer("target_reps_max").notNull(),
+    targetWeight: real("target_weight"),
+    restSeconds: integer("rest_seconds").notNull().default(90),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("idx_session_exercises_order").on(table.sessionId, table.position),
+    index("idx_session_exercises_exercise").on(table.exerciseId),
+    check(
+      "workout_session_exercises_valid_values",
+      sql`
+        ${table.position} >= 0
+        AND ${table.targetSets} > 0
+        AND ${table.targetRepsMin} > 0
+        AND ${table.targetRepsMax} >= ${table.targetRepsMin}
+        AND ${table.restSeconds} >= 0
+        AND (${table.targetWeight} IS NULL OR ${table.targetWeight} >= 0)
+      `,
+    ),
+  ],
+);
+
+// --- WORKOUT SETS (Recorded Set Logs) ---
+export const workoutSets = pgTable(
+  "workout_sets",
+  {
+    id: uuid("id").primaryKey(),
+    sessionExerciseId: uuid("session_exercise_id")
+      .notNull()
+      .references(() => workoutSessionExercises.id, { onDelete: "cascade" }),
+    setNumber: integer("set_number").notNull(),
+    weight: real("weight"),
+    reps: integer("reps"),
+    isCompleted: boolean("is_completed").notNull().default(false),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    uniqueIndex("uniq_workout_sets_exercise_set_number").on(
+      table.sessionExerciseId,
+      table.setNumber,
+    ),
+    check(
+      "workout_sets_valid_values",
+      sql`
+        ${table.setNumber} > 0
+        AND (${table.weight} IS NULL OR ${table.weight} >= 0)
+        AND (${table.reps} IS NULL OR ${table.reps} >= 0)
+      `,
+    ),
+  ],
+);
+
+// --- TypeScript Types for Local Workout Table ---
+export type ServerWorkoutSession = typeof workoutSessions.$inferSelect;
+export type NewServerWorkoutSession = typeof workoutSessions.$inferInsert;
+
+// --- TypeScript Types for Local Workout Exercise Table ---
+export type ServerWorkoutExercise = typeof workoutExercises.$inferSelect;
+export type NewServerWorkoutExercise = typeof workoutExercises.$inferInsert;
+
+// --- TypeScript Types for Local Workout Session Exercise Table ---
+export type ServerWorkoutSessionExercise =
+  typeof workoutSessionExercises.$inferSelect;
+export type NewServerWorkoutSessionExercise =
+  typeof workoutSessionExercises.$inferInsert;
+
+// --- TypeScript Types for Local Workout Session Exercise Table ---
+export type ServerWorkoutSet = typeof workoutSets.$inferSelect;
+export type NewServerWorkoutSet = typeof workoutSets.$inferInsert;
