@@ -1,6 +1,6 @@
 // src/app/api/sessions/index+api.ts
 
-import { and, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import type { BatchItem } from "drizzle-orm/batch";
 import { remoteDb } from "@/db/server";
 import {
@@ -11,6 +11,105 @@ import {
 } from "@/db/server/schema/workout-schema";
 import { workoutSessionSyncSchema } from "@/features/active-workout/schema/active-workout.schema";
 import { auth } from "@/lib/auth/auth";
+
+export async function GET(request: Request) {
+  try {
+    const session = await auth.api.getSession({ headers: request.headers });
+    if (!session?.user?.id) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const sessionRows = await remoteDb
+      .select()
+      .from(workoutSessions)
+      .where(
+        and(
+          eq(workoutSessions.userId, session.user.id),
+          eq(workoutSessions.status, "completed"),
+        ),
+      )
+      .orderBy(desc(workoutSessions.completedAt));
+
+    if (sessionRows.length === 0) {
+      return Response.json({ sessions: [] });
+    }
+
+    const sessionIds = sessionRows.map((row) => row.id);
+    const exerciseRows = await remoteDb
+      .select()
+      .from(workoutSessionExercises)
+      .where(inArray(workoutSessionExercises.sessionId, sessionIds))
+      .orderBy(asc(workoutSessionExercises.position));
+
+    const exerciseIds = exerciseRows.map((row) => row.id);
+    const setRows = exerciseIds.length
+      ? await remoteDb
+          .select()
+          .from(workoutSets)
+          .where(inArray(workoutSets.sessionExerciseId, exerciseIds))
+          .orderBy(asc(workoutSets.setNumber))
+      : [];
+
+    const setsByExerciseId = new Map<string, typeof setRows>();
+    for (const setRow of setRows) {
+      const list = setsByExerciseId.get(setRow.sessionExerciseId) ?? [];
+      list.push(setRow);
+      setsByExerciseId.set(setRow.sessionExerciseId, list);
+    }
+
+    const exercisesBySessionId = new Map<
+      string,
+      ((typeof exerciseRows)[number] & { sets: typeof setRows })[]
+    >();
+    for (const exerciseRow of exerciseRows) {
+      const list = exercisesBySessionId.get(exerciseRow.sessionId) ?? [];
+      list.push({
+        ...exerciseRow,
+        sets: setsByExerciseId.get(exerciseRow.id) ?? [],
+      });
+      exercisesBySessionId.set(exerciseRow.sessionId, list);
+    }
+
+    const sessions = sessionRows.map((row) => ({
+      id: row.id,
+      workoutId: row.workoutId,
+      workoutNameSnapshot: row.workoutNameSnapshot,
+      weightUnit: row.weightUnit,
+      status: row.status,
+      startedAt: row.startedAt,
+      completedAt: row.completedAt,
+      durationSeconds: row.durationSeconds,
+      exercises: (exercisesBySessionId.get(row.id) ?? []).map((exercise) => ({
+        id: exercise.id,
+        exerciseId: exercise.exerciseId,
+        exerciseNameSnapshot: exercise.exerciseNameSnapshot,
+        position: exercise.position,
+        targetSets: exercise.targetSets,
+        targetRepsMin: exercise.targetRepsMin,
+        targetRepsMax: exercise.targetRepsMax,
+        targetWeight: exercise.targetWeight,
+        restSeconds: exercise.restSeconds,
+        notes: exercise.notes,
+        sets: exercise.sets.map((set) => ({
+          id: set.id,
+          setNumber: set.setNumber,
+          weight: set.weight,
+          reps: set.reps,
+          isCompleted: set.isCompleted,
+          completedAt: set.completedAt,
+        })),
+      })),
+    }));
+
+    return Response.json({ sessions });
+  } catch (error) {
+    console.error("[API_SESSIONS_GET_ERROR]", error);
+    return Response.json(
+      { error: "Failed to fetch workout history" },
+      { status: 500 },
+    );
+  }
+}
 
 export async function POST(request: Request) {
   try {
