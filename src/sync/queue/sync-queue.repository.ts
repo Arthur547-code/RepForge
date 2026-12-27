@@ -217,4 +217,16 @@ async enqueue(params: EnqueueParams, tx?: any): Promise<SyncQueueRow> {
       })
       .where(and(eq(syncQueue.userId, userId), eq(syncQueue.status, "failed")));
   },
+
+  /**
+   * 9. User ke unsynced (pending / processing / failed) queue items ka count return karta hai
+   */
+  async getUnsyncedCount(userId: string): Promise<number> {
+    const [row] = await localDb
+      .select({ count: sql<number>`count(*)` })
+      .from(syncQueue)
+      .where(eq(syncQueue.userId, userId));
+
+    return Number(row?.count ?? 0);
+  },
 };

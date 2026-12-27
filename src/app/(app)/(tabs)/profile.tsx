@@ -1,9 +1,7 @@
-import { Text, View } from "react-native";
+// src/app/(app)/(tabs)/profile.tsx
+
+import { ProfileScreen } from "@/features/profile/screens/ProfileScreen";
 
 export default function ProfileTab() {
-  return (
-    <View className="flex-1 items-center justify-center bg-canvas">
-      <Text className="font-inter-semibold text-primary-text">Profile</Text>
-    </View>
-  );
+  return <ProfileScreen />;
 }

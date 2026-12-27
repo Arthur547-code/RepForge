@@ -1,9 +1,10 @@
 // src\features\profile\service\profile.service.ts
 import * as Crypto from "expo-crypto";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { localDb } from "@/db/client";
 import { profiles } from "@/db/client/schema/profile-schema";
-import { ProfileInput } from "../schema/profile.schema";
+import { syncQueue } from "@/db/client/schema/sync-queue-schema";
+import { ProfileInput, profileSchema } from "../schema/profile.schema";
 import { authClient } from "@/lib/auth/auth-client";
 import { clientEnv } from "@/env/client";
 import { syncQueueRepository } from "@/sync/queue/sync-queue.repository";
@@ -110,6 +111,53 @@ export const profileService = {
     }
   },
 
+  async updateProfile(userId: string, patch: Partial<ProfileInput>) {
+    const existing = await this.getByUserId(userId);
+    if (!existing) {
+      throw new Error("Profile not found");
+    }
+
+    const validated = profileSchema.parse({
+      gender: patch.gender ?? existing.gender,
+      experienceLevel: patch.experienceLevel ?? existing.experienceLevel,
+      trainingGoal: patch.trainingGoal ?? existing.trainingGoal,
+      weightUnit: patch.weightUnit ?? existing.weightUnit,
+    });
+
+    const now = new Date();
+
+    const updatedProfile = await localDb.transaction(async (tx) => {
+      const updated = await tx
+        .update(profiles)
+        .set({
+          ...validated,
+          updatedAt: now,
+        })
+        .where(eq(profiles.userId, userId))
+        .returning()
+        .get();
+
+      await syncQueueRepository.enqueue(
+        {
+          userId,
+          entity: "profile",
+          operation: "update",
+          entityId: existing.id,
+          payload: {
+            id: existing.id,
+            ...validated,
+          },
+        },
+        tx,
+      );
+
+      return updated;
+    });
+
+    syncTrigger.requestSync();
+    return updatedProfile;
+  },
+
   async rehydrateProfileFromServer() {
     try {
       const response = await authClient.$fetch<ServerProfileResponse>(
@@ -117,8 +165,23 @@ export const profileService = {
       );
 
       if (response?.data?.profile) {
-        console.log("Response is.");
         const p = response.data.profile;
+
+        // Protect unsynced local profile changes from being overwritten by stale server data
+        const [unsyncedProfile] = await localDb
+          .select({ id: syncQueue.id })
+          .from(syncQueue)
+          .where(
+            and(
+              eq(syncQueue.userId, p.userId),
+              eq(syncQueue.entity, "profile"),
+            ),
+          )
+          .limit(1);
+
+        if (unsyncedProfile) {
+          return null;
+        }
 
         const formattedProfile = {
           ...p,
