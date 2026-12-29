@@ -1,7 +1,6 @@
 // src/features/auth/components/SignOutButton.tsx
 
 import { Alert, Text } from "react-native";
-import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/Button";
@@ -15,7 +14,6 @@ interface SignOutButtonProps {
 }
 
 export function SignOutButton({ userId, className }: SignOutButtonProps) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const { colors } = useAppTheme();
   const { mutateAsync: signOutAsync, isPending } = useSignOutMutation();
@@ -25,7 +23,6 @@ export function SignOutButton({ userId, className }: SignOutButtonProps) {
     try {
       await signOutAsync();
       queryClient.clear();
-      router.replace("/(auth)/sign-in");
     } catch {
       Alert.alert("Sign out failed", "Please check your connection and retry.");
     }

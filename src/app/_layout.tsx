@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
@@ -17,6 +17,7 @@ import { useMigrations } from "drizzle-orm/expo-sqlite/migrator";
 import migrations from "../../drizzle/client/migrations";
 import { localDb } from "../db/client";
 import { getActiveThemeVars } from "@/theme/app-theme";
+import { useAppTheme } from "@/theme/hooks/useAppTheme";
 import "../global.css";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { authClient } from "@/lib/auth/auth-client";
@@ -147,6 +148,7 @@ export default function RootLayout() {
 }
 
 function RootNavigator({ scheme }: { scheme: "light" | "dark" }) {
+  const { colors } = useAppTheme();
   // Fetch authentication status directly via Better Auth client state hooks
   const { data: session, isPending: isAuthPending } = authClient.useSession();
 
@@ -156,12 +158,19 @@ function RootNavigator({ scheme }: { scheme: "light" | "dark" }) {
 
   const isOnboardingComplete = !!profile?.onboardingCompletedAt;
 
-  if (isAuthPending) {
-    return null;
-  }
-
-  if (session && isProfileLoading) {
-    return null;
+  if (
+    (isAuthPending && session === undefined) ||
+    (session && isProfileLoading)
+  ) {
+    return (
+      <View
+        style={getActiveThemeVars(scheme)}
+        className="flex-1 items-center justify-center bg-canvas"
+      >
+        <StatusBar style={scheme === "dark" ? "light" : "dark"} />
+        <ActivityIndicator size="large" color={colors.lime} />
+      </View>
+    );
   }
 
   return (
@@ -170,7 +179,12 @@ function RootNavigator({ scheme }: { scheme: "light" | "dark" }) {
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
 
       {/* Declarative screen restrictions natively handled by Expo Router tree wrappers */}
-      <Stack screenOptions={{ headerShown: false }}>
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.canvas },
+        }}
+      >
         <Stack.Protected guard={!session}>
           <Stack.Screen name="index" />
           <Stack.Screen name="(auth)" />
