@@ -129,6 +129,27 @@ export function useStartWorkout(userId: string) {
   });
 }
 
+export function useStartEmptyWorkout(userId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (workoutName?: string) => {
+      const session = await activeWorkoutService.startEmptyWorkout(
+        userId,
+        workoutName,
+      );
+      return session.getSnapshot();
+    },
+    onSuccess: (snapshot) => {
+      queryClient.setQueryData(activeWorkoutKeys.active(userId), snapshot);
+      queryClient.setQueryData(
+        activeWorkoutKeys.session(snapshot.id),
+        snapshot,
+      );
+    },
+  });
+}
+
 export function useResumeSameDayWorkout(userId: string) {
   const queryClient = useQueryClient();
 

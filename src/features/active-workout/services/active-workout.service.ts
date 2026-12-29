@@ -41,6 +41,20 @@ export class ActiveWorkoutService {
     });
   }
 
+  async startEmptyWorkout(
+    userId: string,
+    workoutName?: string,
+  ): Promise<ActiveWorkoutSession> {
+    const profile = await profileService.getByUserId(userId);
+    const weightUnit = profile?.weightUnit ?? "kg";
+
+    return this.repository.createEmptySession({
+      userId,
+      weightUnit,
+      workoutName,
+    });
+  }
+
   // For: retrieving the currently active workout session for a user, if any.
   async getActiveSession(userId: string): Promise<ActiveWorkoutSession | null> {
     return this.repository.getActiveSession(userId);

@@ -161,6 +161,53 @@ export class WorkoutSessionRepository {
     return row?.recurrenceDays ?? 7;
   }
 
+  async createEmptySession(params: {
+    userId: string;
+    weightUnit: WeightUnit;
+    workoutName?: string;
+  }): Promise<ActiveWorkoutSession> {
+    const existingActive = await this.getActiveSession(params.userId);
+    if (existingActive) {
+      if (existingActive.workoutId === null) {
+        return existingActive;
+      }
+      throw new Error(
+        `You already have an active workout ("${existingActive.workoutNameSnapshot}"). Finish it before starting another.`,
+      );
+    }
+
+    const now = new Date();
+    const sessionId = Crypto.randomUUID();
+    const workoutNameSnapshot = params.workoutName?.trim() || "Quick Workout";
+
+    await localDb.insert(workoutSessions).values({
+      id: sessionId,
+      userId: params.userId,
+      workoutId: null,
+      workoutNameSnapshot,
+      weightUnit: params.weightUnit,
+      status: "in_progress",
+      startedAt: now,
+      completedAt: null,
+      durationSeconds: null,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    return new ActiveWorkoutSession({
+      id: sessionId,
+      userId: params.userId,
+      workoutId: null,
+      workoutNameSnapshot,
+      weightUnit: params.weightUnit,
+      status: "in_progress",
+      startedAt: now,
+      completedAt: null,
+      durationSeconds: null,
+      exercises: [],
+    });
+  }
+
   async createFromTemplate(params: {
     userId: string;
     workoutId: string;
