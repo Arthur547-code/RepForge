@@ -150,7 +150,9 @@ export const workoutRepository = {
         targetSets: exercise.targetSets,
         targetRepsMin: exercise.targetRepsMin,
         targetRepsMax: exercise.targetRepsMax,
+        targetWeight: exercise.targetWeight ?? null,
         restSeconds: exercise.restSeconds,
+        notes: exercise.notes ?? null,
         createdAt: input.createdAt,
         updatedAt: input.updatedAt,
       }));

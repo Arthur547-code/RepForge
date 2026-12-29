@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  Alert,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -92,8 +93,29 @@ function ExerciseNotesModalContent({
           <View className="mt-4 flex-row gap-3">
             <Pressable
               onPress={() => {
-                onSave(exercise.id, null);
-                onClose();
+                const hasExistingNotes =
+                  notes.trim().length > 0 || Boolean(exercise.notes?.trim());
+                if (!hasExistingNotes) {
+                  onSave(exercise.id, null);
+                  onClose();
+                  return;
+                }
+
+                Alert.alert(
+                  "Clear Notes?",
+                  "Are you sure you want to remove the notes for this exercise?",
+                  [
+                    { text: "Cancel", style: "cancel" },
+                    {
+                      text: "Clear",
+                      style: "destructive",
+                      onPress: () => {
+                        onSave(exercise.id, null);
+                        onClose();
+                      },
+                    },
+                  ],
+                );
               }}
               className="h-12 flex-1 items-center justify-center rounded-xl border border-border bg-elevated active:opacity-80"
             >

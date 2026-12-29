@@ -58,6 +58,24 @@ export const workoutService = {
         ? (existingWorkout?.imagePublicId ?? null)
         : null;
 
+      const existingItemsByExerciseId = new Map(
+        existingWorkout?.items.map((item) => [item.exerciseId, item]) ?? [],
+      );
+
+      const mappedExercises = input.exercises.map((exercise, position) => {
+        const previousItem = existingItemsByExerciseId.get(exercise.id);
+        return {
+          exerciseId: exercise.id,
+          position,
+          targetSets: exercise.sets,
+          targetRepsMin: exercise.repsMin,
+          targetRepsMax: exercise.repsMax,
+          targetWeight: previousItem?.targetWeight ?? null,
+          restSeconds: exercise.rest,
+          notes: previousItem?.notes ?? null,
+        };
+      });
+
       const savedWorkout = await workoutRepository.transaction(async (tx) => {
         const saved = await workoutRepository.saveWorkout(
           {
@@ -70,14 +88,7 @@ export const workoutService = {
             imagePublicId: resolvedImagePublicId,
             createdAt: now,
             updatedAt: now,
-            exercises: input.exercises.map((exercise, position) => ({
-              exerciseId: exercise.id,
-              position,
-              targetSets: exercise.sets,
-              targetRepsMin: exercise.repsMin,
-              targetRepsMax: exercise.repsMax,
-              restSeconds: exercise.rest,
-            })),
+            exercises: mappedExercises,
           },
           tx,
         );
@@ -94,14 +105,7 @@ export const workoutService = {
               description: saved.description,
               image: saved.image,
               imagePublicId: saved.imagePublicId,
-              exercises: input.exercises.map((exercise, position) => ({
-                exerciseId: exercise.id,
-                position,
-                targetSets: exercise.sets,
-                targetRepsMin: exercise.repsMin,
-                targetRepsMax: exercise.repsMax,
-                restSeconds: exercise.rest,
-              })),
+              exercises: mappedExercises,
             },
           },
           tx,
