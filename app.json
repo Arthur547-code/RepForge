@@ -45,7 +45,7 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/notification-icon.png",
+          "icon": "./assets/android-icon-monochrome.png",
           "color": "#ffffff"
         }
       ],
@@ -64,6 +64,12 @@
       "expo-web-browser",
       "expo-background-task"
     ],
-    "scheme": "repforge"
+    "scheme": "repforge",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "89d54252-30fb-406c-9138-2519f2c6c25a"
+      }
+    }
   }
 }

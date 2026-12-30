@@ -6,6 +6,7 @@ const config = getDefaultConfig(__dirname, { isCSSEnabled: true });
 
 // 2. Apply all mutations directly to the config object FIRST
 config.resolver.sourceExts.push("sql");
+config.resolver.assetExts.push("wasm");
 
 // CRITICAL FOR BETTER AUTH: Force package exports resolution 
 config.resolver.unstable_enablePackageExports = true; 
