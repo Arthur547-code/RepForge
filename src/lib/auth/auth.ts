@@ -6,6 +6,7 @@ import { serverEnv } from "@/env/server";
 import { expo } from "@better-auth/expo";
 
 export const auth = betterAuth({
+  baseURL: serverEnv.BETTER_AUTH_URL,
   database: drizzleAdapter(remoteDb, {
     provider: "pg",
   }),
@@ -29,6 +30,10 @@ export const auth = betterAuth({
 
   trustedOrigins: [
     "repforge://",
+    "repforge://**",
+    serverEnv.BETTER_AUTH_URL,
+    "https://repforge.expo.app",
+    "https://*.expo.app",
 
     ...(serverEnv.NODE_ENV === "development"
       ? [
