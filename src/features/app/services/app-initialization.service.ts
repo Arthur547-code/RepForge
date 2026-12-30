@@ -1,28 +1,28 @@
 // src/features/app/services/app-initialization.service.ts
 
+import { inArray } from "drizzle-orm";
 import { localDb } from "@/db/client";
 import { exercises } from "@/db/client/schema/exercise-schema";
 import { exerciseService } from "@/features/exercises/services/exercise.service";
 
+const REQUIRED_CUSTOM_EXERCISE_IDS = [
+  "repforge-chest-focused-dips",
+  "repforge-single-arm-cable-pushdown",
+  "repforge-landmine-lat-row",
+  "repforge-landmine-v-handle-row",
+];
+
 export const appInitializationService = {
   async initialize() {
-    const hasExercises = await localDb
-      .select({ id: exercises.id })
+    const existingRequired = await localDb
+      .select({ sourceId: exercises.sourceId })
       .from(exercises)
-      .limit(1);
+      .where(inArray(exercises.sourceId, REQUIRED_CUSTOM_EXERCISE_IDS));
 
-    if (hasExercises.length > 0) {
+    if (existingRequired.length === REQUIRED_CUSTOM_EXERCISE_IDS.length) {
       return;
     }
 
-    console.log("HasExercises ->" , hasExercises)
-
     await exerciseService.syncExercisesToLocal();
-
-    console.log("Sync Exercises Completed.")
-
-    // future:
-    // await syncPendingMutations();
-    // await hydrateOtherData();
   },
 };

@@ -1,6 +1,5 @@
 // src/features/exercises/components/MuscleFilterBar.tsx
-import { FlatList, View } from "react-native";
-import { Button } from "@/components/ui/Button";
+import { FlatList, Pressable, Text, View } from "react-native";
 
 interface MuscleFilterBarProps {
   muscles: string[];
@@ -14,7 +13,7 @@ export function MuscleFilterBar({
   onSelectMuscle,
 }: MuscleFilterBarProps) {
   return (
-    <View className="pb-1 pt-1">
+    <View className="py-1">
       <FlatList
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -23,16 +22,22 @@ export function MuscleFilterBar({
         renderItem={({ item }) => {
           const isSelected = selectedMuscle.toLowerCase() === item.toLowerCase();
           return (
-            <Button
-              label={item}
+            <Pressable
               onPress={() => onSelectMuscle(item)}
-              variant={isSelected ? "primary" : "secondary"}
-              className={`mr-2 h-auto rounded-full border px-4 py-2 ${
+              className={`mr-2 h-11 items-center justify-center rounded-full border px-5 active:opacity-80 ${
                 isSelected
                   ? "border-lime bg-lime"
                   : "border-border bg-surface"
               }`}
-            />
+            >
+              <Text
+                className={`text-xs font-inter-semibold capitalize ${
+                  isSelected ? "text-lime-foreground" : "text-primary-text"
+                }`}
+              >
+                {item}
+              </Text>
+            </Pressable>
           );
         }}
       />

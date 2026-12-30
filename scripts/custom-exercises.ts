@@ -1,0 +1,83 @@
+// scripts/custom-exercises.ts
+
+import crypto from "node:crypto";
+import type { NewServerExercise } from "@/db/server/schema/exercise-schema";
+
+export const CUSTOM_EXERCISES: NewServerExercise[] = [
+  {
+    id: crypto.randomUUID(),
+    sourceId: "repforge-chest-focused-dips",
+    name: "Chest Focused Dips",
+    category: "strength",
+    force: "push",
+    level: "intermediate",
+    mechanic: "compound",
+    equipment: "bodyweight",
+    primaryMuscle: "chest",
+    secondaryMuscles: ["triceps", "shoulders"],
+    instructions: [
+      "Grip parallel bars and lean your torso slightly forward (~30 degrees) with elbows flared slightly outward.",
+      "Lower yourself under control until you feel a deep stretch across the lower chest.",
+      "Press back up to the top without locking out aggressively, keeping tension on the chest.",
+    ],
+    images: null,
+    userId: null,
+  },
+  {
+    id: crypto.randomUUID(),
+    sourceId: "repforge-single-arm-cable-pushdown",
+    name: "Single-Arm Cable Triceps Pushdown",
+    category: "strength",
+    force: "push",
+    level: "beginner",
+    mechanic: "isolation",
+    equipment: "cable",
+    primaryMuscle: "triceps",
+    secondaryMuscles: [],
+    instructions: [
+      "Attach a single D-handle (or use the bare cable ball) on a high pulley and stand tall with your elbow pinned to your side.",
+      "Extend your forearm straight down until your triceps are fully contracted.",
+      "Control the handle back up to roughly 90 degrees without letting your upper arm drift forward.",
+    ],
+    images: null,
+    userId: null,
+  },
+  {
+    id: crypto.randomUUID(),
+    sourceId: "repforge-landmine-lat-row",
+    name: "Landmine One-Arm Lat Row",
+    category: "strength",
+    force: "pull",
+    level: "intermediate",
+    mechanic: "compound",
+    equipment: "barbell",
+    primaryMuscle: "lats",
+    secondaryMuscles: ["biceps", "middle back"],
+    instructions: [
+      "Set a barbell into a landmine attachment, stand beside the sleeve, and hinge at the hips with a flat back.",
+      "Pull the sleeve in an arc back toward your hip rather than straight up to bias the lats.",
+      "Lower the bar under control to a full lat stretch before starting the next rep.",
+    ],
+    images: null,
+    userId: null,
+  },
+  {
+    id: crypto.randomUUID(),
+    sourceId: "repforge-landmine-v-handle-row",
+    name: "Landmine Row (V-Handle)",
+    category: "strength",
+    force: "pull",
+    level: "intermediate",
+    mechanic: "compound",
+    equipment: "barbell",
+    primaryMuscle: "middle back",
+    secondaryMuscles: ["lats", "biceps"],
+    instructions: [
+      "Place a barbell in a landmine attachment and hook a V-handle (close-grip attachment) under the sleeve.",
+      "Straddle the bar, hinge forward with a flat back, and grip the V-handle tightly.",
+      "Pull the bar toward your lower chest/upper abs by driving your elbows back, then lower under control.",
+    ],
+    images: null,
+    userId: null,
+  },
+];

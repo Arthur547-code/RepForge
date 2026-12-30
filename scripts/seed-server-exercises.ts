@@ -6,6 +6,7 @@ import {
 } from "@/db/server/schema/exercise-schema";
 import crypto from "node:crypto";
 import { z } from "zod";
+import { CUSTOM_EXERCISES } from "./custom-exercises";
 
 export const EXERCISE_DATA_URL =
   "https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/dist/exercises.json";
@@ -188,6 +189,8 @@ export async function seedServerExercises() {
       `Skipped ${validationFailures} rows that failed Zod validation.`,
     );
   }
+
+  exercisesToInsert.push(...CUSTOM_EXERCISES);
 
   console.log(
     `Validated & filtered down to ${exercisesToInsert.length} strength exercises.`,

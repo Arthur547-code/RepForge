@@ -1,7 +1,11 @@
 // src/features/exercises/repositories/exercise.repository.ts
 import { localDb } from "@/db/client";
 import { exercises, LocalExercise } from "@/db/client/schema/exercise-schema";
-import { and, asc, eq, like, or, sql } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
+import {
+  expandSearchQueries,
+  normalizeSearchText,
+} from "../constants/exercise-aliases";
 
 export interface ExerciseQueryFilters {
   search?: string;
@@ -17,35 +21,39 @@ export const exerciseRepository = {
     limit,
     offset,
   }: ExerciseQueryFilters): Promise<LocalExercise[]> {
-    const conditions = [];
+    const muscleFilter =
+      muscle && muscle.toLowerCase() !== "all"
+        ? eq(exercises.primaryMuscle, muscle.toLowerCase())
+        : undefined;
 
-    // Filter by muscle if not 'all'
-    if (muscle && muscle.toLowerCase() !== "all") {
-      conditions.push(eq(exercises.primaryMuscle, muscle.toLowerCase()));
+    const tokenGroups = expandSearchQueries(search);
+
+    if (tokenGroups.length === 0) {
+      return localDb
+        .select()
+        .from(exercises)
+        .where(muscleFilter)
+        .orderBy(asc(exercises.name))
+        .limit(limit)
+        .offset(offset);
     }
 
-    // Multi-field search
-    const cleanSearch = search.trim();
-    if (cleanSearch.length > 0) {
-      const searchPattern = `%${cleanSearch}%`;
-      conditions.push(
-        or(
-          like(exercises.name, searchPattern),
-          like(exercises.primaryMuscle, searchPattern),
-          like(exercises.equipment, searchPattern),
-        ),
-      );
-    }
-
-    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
-
-    return localDb
+    const candidates = await localDb
       .select()
       .from(exercises)
-      .where(whereClause)
-      .orderBy(asc(exercises.name))
-      .limit(limit)
-      .offset(offset);
+      .where(muscleFilter)
+      .orderBy(asc(exercises.name));
+
+    const matched = candidates.filter((exercise) => {
+      const searchable = normalizeSearchText(
+        `${exercise.name} ${exercise.primaryMuscle ?? ""} ${exercise.equipment ?? ""}`,
+      );
+      return tokenGroups.some((tokens) =>
+        tokens.every((token) => searchable.includes(token)),
+      );
+    });
+
+    return matched.slice(offset, offset + limit);
   },
 
   async findDistinctMuscles(): Promise<string[]> {

@@ -104,7 +104,7 @@ export default function ExerciseLibraryScreen() {
           maxToRenderPerBatch={8}
           updateCellsBatchingPeriod={50}
           windowSize={7}
-          contentContainerStyle={{ paddingTop: 8, paddingBottom: 32 }}
+          contentContainerStyle={{ paddingTop: 8, paddingBottom: 80 }}
           ListFooterComponent={
             isFetchingNextPage ? (
               <View className="items-center py-5">
