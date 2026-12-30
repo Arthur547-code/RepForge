@@ -19,6 +19,7 @@
       }
     },
     "android": {
+      "package": "com.repforge.app",
       "adaptiveIcon": {
         "backgroundColor": "#0B100D",
         "foregroundImage": "./assets/android-icon-foreground.png",
