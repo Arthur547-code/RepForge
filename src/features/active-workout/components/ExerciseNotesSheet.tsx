@@ -5,7 +5,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   Text,
   TextInput,
@@ -58,7 +57,7 @@ function ExerciseNotesModalContent({
       onRequestClose={onClose}
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior="padding"
         className="flex-1 justify-end bg-black/60"
       >
         <View className="rounded-t-3xl border-t border-border bg-surface px-5 pb-8 pt-5">

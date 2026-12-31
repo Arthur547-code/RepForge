@@ -35,12 +35,20 @@ class ExpoRestAlertAdapter implements RestAlertPort {
   async scheduleCompletionNotification(seconds: number): Promise<string | null> {
     if (seconds <= 0) return null;
     // Android Expo Go SDK 57 does not bundle expo-notifications.
-    if (Platform.OS === "android" && Constants.expoGoConfig !== null) {
+    if (Platform.OS === "android" && Boolean(Constants.expoGoConfig)) {
       return null;
     }
 
     try {
       const Notifications = await import("expo-notifications");
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowBanner: true,
+          shouldShowList: true,
+          shouldPlaySound: true,
+          shouldSetBadge: false,
+        }),
+      });
 
       const currentPermissions = await Notifications.getPermissionsAsync();
       let finalStatus = currentPermissions.status;
@@ -86,7 +94,7 @@ class ExpoRestAlertAdapter implements RestAlertPort {
   }
 
   async cancelNotification(id: string): Promise<void> {
-    if (Platform.OS === "android" && Constants.expoGoConfig !== null) {
+    if (Platform.OS === "android" && Boolean(Constants.expoGoConfig)) {
       return;
     }
 
