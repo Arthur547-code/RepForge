@@ -11,7 +11,10 @@ import {
 } from "react-native";
 import { useRouter, type Href } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useWorkouts } from "@/features/workout/hooks/useWorkouts";
+import {
+  useRehydrateWorkouts,
+  useWorkouts,
+} from "@/features/workout/hooks/useWorkouts";
 import { WorkoutCard } from "@/features/workout/components/WorkoutCard";
 import { useAppTheme } from "@/theme/hooks/useAppTheme";
 import { authClient } from "@/lib/auth/auth-client";
@@ -41,6 +44,20 @@ export default function WorkoutsScreen() {
   const { data: workouts = [], isLoading, refetch, isRefetching } = useWorkouts(
     userId,
   );
+  const rehydrateWorkouts = useRehydrateWorkouts(userId);
+
+  useEffect(() => {
+    if (!userId) return;
+    rehydrateWorkouts.mutate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  const handleRefresh = async () => {
+    const didSync = await rehydrateWorkouts.mutateAsync().catch(() => false);
+    if (!didSync) {
+      await refetch();
+    }
+  };
   // [ACTIVE WORKOUT] Hooks for in-progress session banner and starting a workout
   const { data: activeSession } = useActiveSession(userId || undefined);
   const startWorkout = useStartWorkout(userId);
@@ -163,8 +180,8 @@ export default function WorkoutsScreen() {
           contentContainerStyle={{ paddingBottom: 100 }}
           refreshControl={
             <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={refetch}
+              refreshing={isRefetching || rehydrateWorkouts.isPending}
+              onRefresh={() => void handleRefresh()}
               tintColor={colors.lime}
             />
           }

@@ -1,10 +1,44 @@
 // src\features\workout\services\workout.service.ts
 import * as Crypto from "expo-crypto";
+import NetInfo from "@react-native-community/netinfo";
+import { z } from "zod";
+import { clientEnv } from "@/env/client";
+import { authClient } from "@/lib/auth/auth-client";
+import { syncEngine } from "@/sync/sync-engine/sync-engine";
 import { syncTrigger } from "@/sync/sync-trigger";
 import { syncQueueRepository } from "@/sync/queue/sync-queue.repository";
 import { workoutImageService } from "./workout-image.service";
 import { workoutRepository } from "../repositories/workout.repository";
 import { toWorkoutCardViewModel } from "../mappers/workout-card.mapper";
+
+const BASE_URL = clientEnv.EXPO_PUBLIC_API_URL;
+
+const serverWorkoutResponseSchema = z.object({
+  workouts: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      description: z.string().nullable(),
+      image: z.string().nullable(),
+      imagePublicId: z.string().nullable(),
+      createdAt: z.coerce.date(),
+      updatedAt: z.coerce.date(),
+      exercises: z.array(
+        z.object({
+          id: z.string(),
+          exerciseId: z.string(),
+          position: z.number(),
+          targetSets: z.number(),
+          targetRepsMin: z.number(),
+          targetRepsMax: z.number(),
+          targetWeight: z.number().nullable(),
+          restSeconds: z.number(),
+          notes: z.string().nullable(),
+        }),
+      ),
+    }),
+  ),
+});
 
 export interface SaveWorkoutInput {
   id?: string;
@@ -140,6 +174,38 @@ export const workoutService = {
     return workouts.map((workout) =>
       toWorkoutCardViewModel(workout),
     );
+  },
+
+  async rehydrateWorkoutsFromServer(userId: string): Promise<boolean> {
+    if (!userId) return false;
+
+    const netState = await NetInfo.fetch();
+    if (!netState.isConnected || netState.isInternetReachable === false) {
+      return false;
+    }
+
+    // Push pending local workout mutations before pulling server snapshot
+    await syncEngine.sync();
+
+    const response = await authClient.$fetch<unknown>(
+      `${BASE_URL}/api/workouts`,
+    );
+
+    if (response.error || !response.data) {
+      return false;
+    }
+
+    const parsed = serverWorkoutResponseSchema.safeParse(response.data);
+    if (!parsed.success) {
+      console.warn("[WORKOUT_REHYDRATE_VALIDATION_ERROR]", parsed.error);
+      return false;
+    }
+
+    await workoutRepository.rehydrateWorkoutsFromServer(
+      userId,
+      parsed.data.workouts,
+    );
+    return true;
   },
 
   async deleteWorkout(userId: string, workoutId: string) {

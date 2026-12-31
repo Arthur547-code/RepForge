@@ -10,7 +10,31 @@ import {
   NewLocalWorkoutExercise,
 } from "@/db/client/schema/workout-schema";
 import { exercises } from "@/db/client/schema/exercise-schema";
+import { syncQueue } from "@/db/client/schema/sync-queue-schema";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
+
+export interface ServerWorkoutExerciseRecord {
+  id: string;
+  exerciseId: string;
+  position: number;
+  targetSets: number;
+  targetRepsMin: number;
+  targetRepsMax: number;
+  targetWeight: number | null;
+  restSeconds: number;
+  notes: string | null;
+}
+
+export interface ServerWorkoutRecord {
+  id: string;
+  name: string;
+  description: string | null;
+  image: string | null;
+  imagePublicId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  exercises: ServerWorkoutExerciseRecord[];
+}
 
 export interface WorkoutWithExercises extends LocalWorkout {
   items: (LocalWorkoutExercise & {
@@ -244,5 +268,109 @@ export const workoutRepository = {
 
     const mappedWorkouts = buildWorkoutWithExercises(rows);
     return mappedWorkouts;
+  },
+
+  async rehydrateWorkoutsFromServer(
+    userId: string,
+    serverWorkouts: ServerWorkoutRecord[],
+  ): Promise<void> {
+    await localDb.transaction(async (tx) => {
+      // 1. Protect unsynced local workout mutations
+      const queuedRows = await tx
+        .select({ entityId: syncQueue.entityId })
+        .from(syncQueue)
+        .where(
+          and(eq(syncQueue.userId, userId), eq(syncQueue.entity, "workout")),
+        );
+      const protectedIds = new Set(queuedRows.map((row) => row.entityId));
+
+      // 2. Remove local templates that were deleted on the server
+      const serverIds = new Set(serverWorkouts.map((item) => item.id));
+      const localActive = await tx
+        .select({ id: workouts.id })
+        .from(workouts)
+        .where(and(eq(workouts.userId, userId), isNull(workouts.deletedAt)));
+
+      const idsToDelete = localActive
+        .map((row) => row.id)
+        .filter((id) => !protectedIds.has(id) && !serverIds.has(id));
+
+      if (idsToDelete.length > 0) {
+        await tx.delete(workouts).where(inArray(workouts.id, idsToDelete));
+      }
+
+      if (serverWorkouts.length === 0) return;
+
+      // 3. Load valid local exercise IDs to prevent FK crashes
+      const exerciseIds = [
+        ...new Set(
+          serverWorkouts.flatMap((w) => w.exercises.map((e) => e.exerciseId)),
+        ),
+      ];
+      const existingExercises = exerciseIds.length
+        ? await tx
+            .select({ id: exercises.id })
+            .from(exercises)
+            .where(inArray(exercises.id, exerciseIds))
+        : [];
+      const localExerciseIds = new Set(existingExercises.map((row) => row.id));
+
+      // 4. Upsert each server workout and its exercises
+      for (const item of serverWorkouts) {
+        if (protectedIds.has(item.id)) continue;
+
+        await tx
+          .insert(workouts)
+          .values({
+            id: item.id,
+            userId,
+            name: item.name,
+            description: item.description,
+            image: item.image,
+            imageLocalUri: null,
+            imagePublicId: item.imagePublicId,
+            deletedAt: null,
+            createdAt: item.createdAt,
+            updatedAt: item.updatedAt,
+          })
+          .onConflictDoUpdate({
+            target: workouts.id,
+            set: {
+              name: item.name,
+              description: item.description,
+              image: item.image,
+              imagePublicId: item.imagePublicId,
+              deletedAt: null,
+              updatedAt: item.updatedAt,
+            },
+          });
+
+        await tx
+          .delete(workoutExercises)
+          .where(eq(workoutExercises.workoutId, item.id));
+
+        const validExercises = item.exercises.filter((e) =>
+          localExerciseIds.has(e.exerciseId),
+        );
+        if (validExercises.length === 0) continue;
+
+        await tx.insert(workoutExercises).values(
+          validExercises.map((exercise) => ({
+            id: exercise.id,
+            workoutId: item.id,
+            exerciseId: exercise.exerciseId,
+            position: exercise.position,
+            targetSets: exercise.targetSets,
+            targetRepsMin: exercise.targetRepsMin,
+            targetRepsMax: exercise.targetRepsMax,
+            targetWeight: exercise.targetWeight ?? null,
+            restSeconds: exercise.restSeconds,
+            notes: exercise.notes ?? null,
+            createdAt: item.createdAt,
+            updatedAt: item.updatedAt,
+          })),
+        );
+      }
+    });
   },
 };

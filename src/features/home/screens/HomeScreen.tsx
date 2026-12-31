@@ -20,7 +20,10 @@ import {
 } from "@/features/active-workout/hooks/useActiveWorkout";
 import { useUnsyncedCount } from "@/features/profile/hooks/useProfileMutations";
 import { profileService } from "@/features/profile/services/profile.service";
-import { useWorkouts } from "@/features/workout/hooks/useWorkouts";
+import {
+  useRehydrateWorkouts,
+  useWorkouts,
+} from "@/features/workout/hooks/useWorkouts";
 import { authClient } from "@/lib/auth/auth-client";
 import { useAppTheme } from "@/theme/hooks/useAppTheme";
 import { HomeActiveBanner } from "../components/HomeActiveBanner";
@@ -68,6 +71,13 @@ export function HomeScreen() {
   const { data: activeSession } = useActiveSession(userId || undefined);
   const { data: workouts = [], isLoading: isWorkoutsLoading } =
     useWorkouts(userId);
+  const rehydrateWorkouts = useRehydrateWorkouts(userId);
+
+  useEffect(() => {
+    if (!userId) return;
+    rehydrateWorkouts.mutate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
   const { data: history = [], isLoading: isHistoryLoading } = useWorkoutHistory(
     userId || undefined,
   );
