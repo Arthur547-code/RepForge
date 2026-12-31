@@ -22,6 +22,7 @@ const REST_TIMER_CHANNEL_ID = "rest-timer";
 
 class ExpoRestAlertAdapter implements RestAlertPort {
   private channelConfigured = false;
+  private handlerConfigured = false;
 
   async triggerCompletionFeedback(): Promise<void> {
     try {
@@ -41,25 +42,20 @@ class ExpoRestAlertAdapter implements RestAlertPort {
 
     try {
       const Notifications = await import("expo-notifications");
-      Notifications.setNotificationHandler({
-        handleNotification: async () => ({
-          shouldShowBanner: true,
-          shouldShowList: true,
-          shouldPlaySound: true,
-          shouldSetBadge: false,
-        }),
-      });
 
-      const currentPermissions = await Notifications.getPermissionsAsync();
-      let finalStatus = currentPermissions.status;
-      if (finalStatus !== "granted") {
-        const requested = await Notifications.requestPermissionsAsync();
-        finalStatus = requested.status;
-      }
-      if (finalStatus !== "granted") {
-        return null;
+      if (!this.handlerConfigured) {
+        Notifications.setNotificationHandler({
+          handleNotification: async () => ({
+            shouldShowBanner: true,
+            shouldShowList: true,
+            shouldPlaySound: true,
+            shouldSetBadge: false,
+          }),
+        });
+        this.handlerConfigured = true;
       }
 
+      // Android 13+ requires at least one notification channel BEFORE requesting permission.
       if (
         Platform.OS === "android" &&
         !this.channelConfigured &&
@@ -69,9 +65,20 @@ class ExpoRestAlertAdapter implements RestAlertPort {
           name: "Rest Timer",
           importance: Notifications.AndroidImportance.HIGH,
           sound: "default",
+          enableVibrate: true,
           vibrationPattern: [0, 250, 150, 250],
         });
         this.channelConfigured = true;
+      }
+
+      const currentPermissions = await Notifications.getPermissionsAsync();
+      let finalStatus = currentPermissions.status;
+      if (finalStatus !== "granted") {
+        const requested = await Notifications.requestPermissionsAsync();
+        finalStatus = requested.status;
+      }
+      if (finalStatus !== "granted") {
+        return null;
       }
 
       return await Notifications.scheduleNotificationAsync({
@@ -85,7 +92,7 @@ class ExpoRestAlertAdapter implements RestAlertPort {
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-          seconds,
+          seconds: Math.max(1, Math.ceil(seconds)),
         },
       });
     } catch {
@@ -176,6 +183,14 @@ export class RestTimerEngine {
   async checkCompletion(now = Date.now()): Promise<boolean> {
     if (!this.isRunning || this.restEndsAt === null) return false;
     if (now < this.restEndsAt) return false;
+
+    const overdueMs = now - this.restEndsAt;
+    if (overdueMs > 5000) {
+      // Timer already finished while app was backgrounded; notification handled alert.
+      this.scheduledNotificationId = null;
+      this.reset();
+      return true;
+    }
 
     await this.complete();
     return true;
