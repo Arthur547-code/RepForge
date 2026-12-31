@@ -22,7 +22,7 @@ async function loadNativeModules(): Promise<boolean> {
   // Expo Go on Android does not ship the native remote-notification module.
   // Avoid importing expo-notifications there: SDK 57 can throw while the
   // module is being evaluated, before the import promise can be handled.
-  if (Platform.OS === "android" && Constants.expoGoConfig !== null) {
+  if (Platform.OS === "android" && Boolean(Constants.expoGoConfig)) {
     return false;
   }
 
@@ -36,7 +36,7 @@ async function loadNativeModules(): Promise<boolean> {
     BackgroundTask = bgMod;
 
     // Notifications are optional; background sync should still work without them.
-    if (!(Platform.OS === "android" && Constants.expoGoConfig !== null)) {
+    if (!(Platform.OS === "android" && Boolean(Constants.expoGoConfig))) {
       try {
         Notifications = await import("expo-notifications");
       } catch (error) {
@@ -127,8 +127,8 @@ export async function registerBackgroundSync(): Promise<void> {
 
   try {
     if (Notifications) {
-      await Notifications.requestPermissionsAsync().catch(() => null);
       await ensureNotificationChannel();
+      await Notifications.requestPermissionsAsync().catch(() => null);
     }
 
     // registerTaskAsync ka matlab hai us kaam ko phone ke system mein schedule (active) karna taaki wo har 15 min mein chale.
