@@ -1,8 +1,17 @@
 // src/features/active-workout/domain/rest-timer-engine.ts
 
 import { Platform, Vibration } from "react-native";
-import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
+import * as Notifications from "expo-notifications";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 
 export interface RestAlertPort {
   triggerCompletionFeedback(): Promise<void>;
@@ -22,7 +31,6 @@ const REST_TIMER_CHANNEL_ID = "rest-timer";
 
 class ExpoRestAlertAdapter implements RestAlertPort {
   private channelConfigured = false;
-  private handlerConfigured = false;
 
   async triggerCompletionFeedback(): Promise<void> {
     try {
@@ -35,26 +43,8 @@ class ExpoRestAlertAdapter implements RestAlertPort {
 
   async scheduleCompletionNotification(seconds: number): Promise<string | null> {
     if (seconds <= 0) return null;
-    // Android Expo Go SDK 57 does not bundle expo-notifications.
-    if (Platform.OS === "android" && Boolean(Constants.expoGoConfig)) {
-      return null;
-    }
 
     try {
-      const Notifications = await import("expo-notifications");
-
-      if (!this.handlerConfigured) {
-        Notifications.setNotificationHandler({
-          handleNotification: async () => ({
-            shouldShowBanner: true,
-            shouldShowList: true,
-            shouldPlaySound: true,
-            shouldSetBadge: false,
-          }),
-        });
-        this.handlerConfigured = true;
-      }
-
       // Android 13+ requires at least one notification channel BEFORE requesting permission.
       if (
         Platform.OS === "android" &&
@@ -78,6 +68,7 @@ class ExpoRestAlertAdapter implements RestAlertPort {
         finalStatus = requested.status;
       }
       if (finalStatus !== "granted") {
+        console.warn("[REST_TIMER_NOTIFICATION_PERMISSION_DENIED]", finalStatus);
         return null;
       }
 
@@ -95,18 +86,14 @@ class ExpoRestAlertAdapter implements RestAlertPort {
           seconds: Math.max(1, Math.ceil(seconds)),
         },
       });
-    } catch {
+    } catch (error) {
+      console.warn("[REST_TIMER_NOTIFICATION_ERROR]", error);
       return null;
     }
   }
 
   async cancelNotification(id: string): Promise<void> {
-    if (Platform.OS === "android" && Boolean(Constants.expoGoConfig)) {
-      return;
-    }
-
     try {
-      const Notifications = await import("expo-notifications");
       await Notifications.cancelScheduledNotificationAsync(id);
     } catch {
       // Ignore cancellation errors if notification already fired.
